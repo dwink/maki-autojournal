@@ -1,0 +1,7 @@
+min_maki_version = "0.8.2"
+
+[permissions]
+agent = true
+session_read = true
+fs_read = true
+fs_write = true

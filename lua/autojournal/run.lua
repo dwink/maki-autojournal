@@ -1,0 +1,281 @@
+local digest = require("autojournal.digest")
+local items = require("autojournal.items")
+local render = require("autojournal.render")
+local summarize = require("autojournal.summarize")
+local tracker = require("autojournal.tracker")
+
+local M = {}
+
+local TAG_FILES = 60
+
+-- nil and no error means the file does not exist.
+local function read_existing(file)
+  if not maki.fs.metadata(file) then
+    return nil
+  end
+  return maki.fs.read(file)
+end
+
+local function expand(dir)
+  return (dir:gsub("^~", function()
+    return maki.uv.os_homedir()
+  end))
+end
+
+local function ensure_dir(dir)
+  if not maki.fs.metadata(dir) then
+    assert(maki.fs.mkdir(dir, { parents = true }))
+  end
+end
+
+local function project_of(cwd)
+  local name = cwd and maki.fs.basename(cwd)
+  return name and name ~= "" and name or "unknown"
+end
+
+local Run = {}
+Run.__index = Run
+
+function Run:file(...)
+  return maki.fs.joinpath(self.dir, ...)
+end
+
+function Run:load_store()
+  local text, err = read_existing(self:file(".autojournal", "items.json"))
+  if err then
+    error("cannot read items.json: " .. err, 0)
+  end
+  if not text then
+    return items.empty()
+  end
+  local store = maki.json.decode(text, { luanil = { object = true, array = true } })
+  if type(store) ~= "table" or type(store.items) ~= "table" or type(store.next_id) ~= "number" then
+    error("items.json is damaged; fix or remove " .. self:file(".autojournal", "items.json"), 0)
+  end
+  return store
+end
+
+function Run:save_store(store)
+  local ok, err = maki.fs.atomic_write(self:file(".autojournal", "items.json"), assert(maki.json.encode(store)))
+  if not ok then
+    error("cannot write items.json: " .. tostring(err), 0)
+  end
+  self.store = store
+end
+
+function Run:import_ticks()
+  local text, err = read_existing(self:file("OPEN.md"))
+  if err then
+    error("cannot read OPEN.md: " .. err, 0)
+  end
+  if not text then
+    return
+  end
+  local store = maki.deepcopy(self.store)
+  local n = items.import_ticks(store, text, digest.date_of(tracker.now_ms()))
+  if n > 0 then
+    self:save_store(store)
+    self.closed = self.closed + n
+  end
+end
+
+function Run:write_open()
+  self:import_ticks()
+  local text, count = render.open_md(self.store)
+  local ok, err = maki.fs.atomic_write(self:file("OPEN.md"), text)
+  if not ok then
+    error("cannot write OPEN.md: " .. tostring(err), 0)
+  end
+  self.open = count
+end
+
+function Run:load_tags()
+  local names = {}
+  for _, e in ipairs(maki.fs.dir(self.dir) or {}) do
+    if e[1]:match("^%d%d%d%d%-%d%d%-%d%d%.md$") then
+      names[#names + 1] = e[1]
+    end
+  end
+  table.sort(names, function(a, b)
+    return a > b
+  end)
+  self.tags, self.seen_tags = {}, {}
+  for i = 1, math.min(#names, TAG_FILES) do
+    self:add_tags(render.tags(maki.fs.read(self:file(names[i])) or ""))
+  end
+end
+
+function Run:add_tags(tags)
+  for _, tag in ipairs(tags) do
+    if not tag:match("^project/") and not self.seen_tags[tag] then
+      self.seen_tags[tag] = true
+      self.tags[#self.tags + 1] = tag
+    end
+  end
+end
+
+function Run:write_day(meta, text)
+  local result, err, stop = summarize.run(self.owner, self.spec, {
+    date = meta.date,
+    project = meta.project,
+    title = meta.title,
+    digest = text,
+    known_tags = self.tags,
+    open_items = items.open_for_project(self.store, meta.project),
+    closed_items = items.closed_for_session(self.store, meta.session),
+  })
+  if not result then
+    self.stopped = stop
+    error(err, 0)
+  end
+
+  local file = self:file(meta.date .. ".md")
+  local existing, read_err = read_existing(file)
+  if read_err then
+    error("cannot read " .. meta.date .. ".md: " .. read_err, 0)
+  end
+
+  local store = maki.deepcopy(self.store)
+  local closed = items.apply(store, meta, result)
+  self:save_store(store)
+  self.closed = self.closed + closed
+
+  local left_open = {}
+  for i, item in ipairs(items.snapshot(store, meta.session, meta.date)) do
+    left_open[i] = item.text
+  end
+  local block = render.block({
+    session = meta.session,
+    project = meta.project,
+    title = meta.title,
+    tags = result.tags,
+    summary = result.summary,
+    done = result.done,
+    decisions = result.decisions,
+    left_open = left_open,
+  })
+  local ok, write_err = maki.fs.atomic_write(file, render.upsert(existing, meta.date, meta.session, block))
+  if not ok then
+    error("cannot write " .. meta.date .. ".md: " .. tostring(write_err), 0)
+  end
+  self:add_tags(result.tags)
+  self.written = self.written + 1
+end
+
+function Run:session(entry, report)
+  local windows, err = maki.session.windows({ session = entry.id })
+  local transcripts = {}
+  for i, window in ipairs(windows or {}) do
+    transcripts[i], err = maki.session.messages({ session = entry.id, window = window.id })
+    if not transcripts[i] then
+      break
+    end
+  end
+  if not windows or #transcripts < #windows then
+    if tostring(err):match("^not found") then
+      self.missing = self.missing + 1
+      maki.log.warn("autojournal: session " .. entry.id .. " was deleted before it was summarised")
+      assert(tracker.advance(entry.id, entry.touched_ms, entry.message_ms))
+      return
+    end
+    error("cannot read transcript: " .. tostring(err), 0)
+  end
+
+  local snap = maki.session.read({ session = entry.id }) or {}
+  local title = digest.one_line(snap.title or entry.title or "")
+  title = title:gsub("<!%-%-", ""):gsub("%-%->", "")
+  local meta = {
+    session = entry.id,
+    project = project_of(snap.cwd or entry.cwd),
+    title = title ~= "" and title or "Untitled session",
+  }
+
+  local messages = digest.merge(transcripts)
+  local names = digest.index(messages)
+  for _, day in ipairs(digest.days(messages, entry.message_ms)) do
+    local text = digest.render(day.messages, names, self.max_chars)
+    if text then
+      report(meta.project .. ": " .. meta.title .. " (" .. day.date .. ")")
+      tracker.beat()
+      meta.date = day.date
+      self:write_day(meta, text)
+    end
+  end
+
+  local last = messages[#messages]
+  local seen = math.max(entry.message_ms, last and last.created_at or 0)
+  assert(tracker.advance(entry.id, entry.touched_ms, seen))
+end
+
+function Run:all(report)
+  ensure_dir(self:file(".autojournal"))
+  self.store = self:load_store()
+  self:import_ticks()
+
+  local pending = tracker.pending()
+  if #pending > 0 then
+    self.spec = summarize.model_spec(self.model)
+    self:load_tags()
+  end
+  for i, entry in ipairs(pending) do
+    local ok, err = pcall(self.session, self, entry, function(what)
+      report(i .. "/" .. #pending .. " " .. what)
+    end)
+    if not ok then
+      self.failed = self.failed + 1
+      self.first_error = self.first_error or tostring(err)
+      maki.log.error("autojournal: session " .. entry.id .. ": " .. tostring(err))
+    end
+    if self.stopped then
+      break
+    end
+  end
+  self:write_open()
+end
+
+function Run:summary()
+  local text = string.format(
+    "%d written, %d failed, %d open, %d closed",
+    self.written,
+    self.failed,
+    self.open,
+    self.closed
+  )
+  if self.missing > 0 then
+    text = text .. string.format(", %d deleted sessions skipped", self.missing)
+  end
+  if self.first_error then
+    text = text .. " (" .. digest.one_line(self.first_error) .. ")"
+  end
+  return text
+end
+
+-- Runs one journal pass. `report` gets a line of progress text.
+-- Returns whether everything succeeded and a one-line result.
+function M.start(opts, owner, report)
+  local run = setmetatable({
+    owner = owner,
+    dir = expand(opts.dir),
+    model = opts.model,
+    max_chars = opts.max_digest_chars,
+    written = 0,
+    failed = 0,
+    closed = 0,
+    open = 0,
+    missing = 0,
+  }, Run)
+
+  local locked, lock_err = tracker.lock()
+  if not locked then
+    return false, lock_err
+  end
+  local ok, err = pcall(run.all, run, report)
+  tracker.unlock()
+  if not ok then
+    maki.log.error("autojournal: " .. tostring(err))
+    return false, tostring(err)
+  end
+  return run.failed == 0, run:summary()
+end
+
+return M
