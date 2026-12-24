@@ -3,10 +3,11 @@ package.path = "./lua/?.lua;./tests/?.lua;" .. package.path
 local mock = require("mock")
 local digest = require("autojournal.digest")
 local items = require("autojournal.items")
+local location = require("autojournal.location")
 local render = require("autojournal.render")
 local summarize = require("autojournal.summarize")
 
-local DIR = "/home/Documents/maki-journal/"
+local DIR = "/home/Documents/ekphos/autojournal/"
 
 local function eq(got, want)
   if got ~= want then
@@ -71,8 +72,9 @@ local function reply(fields)
 end
 
 -- A journal with one session that has been active.
-local function setup()
+local function setup(options)
   local h = mock.new()
+  h.options = options
   h.now = at(31, 12)
   h.sessions.S1 = { cwd = "/p/ynab", title = "Fix token refresh", messages = { msg("user", at(31, 11), "Fix auth") } }
   h.reply = function()
@@ -227,7 +229,7 @@ test("/journal writes the day file, OPEN.md and the store", function()
   local h = setup()
   local status, detail = h.journal()
   eq(status, "done")
-  eq(detail, "1 written, 0 failed, 1 open, 0 closed - ~/Documents/maki-journal")
+  eq(detail, "1 written, 0 failed, 1 open, 0 closed - ~/Documents/ekphos/autojournal")
   local day = h.files[DIR .. "2025-01-31.md"]
   has(day, "date: 2025-01-31\ntags: [project/ynab, auth-flow]")
   has(day, "## ynab: Fix token refresh")
@@ -258,7 +260,7 @@ test("new activity reruns the day without duplicate items, keeping ticks and not
   table.insert(h.sessions.S1.messages, msg("user", at(31, 13), "Go on"))
   h.fire("TurnEnd", { session_id = "S1", reason = "finished" })
   local _, detail = h.journal()
-  eq(detail, "1 written, 0 failed, 0 open, 1 closed - ~/Documents/maki-journal")
+  eq(detail, "1 written, 0 failed, 0 open, 1 closed - ~/Documents/ekphos/autojournal")
   has(h.prompts[2], "Fix auth")
   has(h.prompts[2], "<closed_items>\ni1 (incomplete): Write the retry test")
   has(h.files[day], "my note")
@@ -322,7 +324,7 @@ test("the model can resolve an item from another session", function()
     return reply({ resolved = { "i1", "i99" } })
   end
   local _, detail = h.journal()
-  eq(detail, "1 written, 0 failed, 0 open, 1 closed - ~/Documents/maki-journal")
+  eq(detail, "1 written, 0 failed, 0 open, 1 closed - ~/Documents/ekphos/autojournal")
   has(h.files[DIR .. ".autojournal/items.json"], '"closed_by":"model"')
   lacks(h.files[DIR .. "2025-01-31.md"], "Left open")
 end)
@@ -340,7 +342,7 @@ test("days are journaled in date order across sessions", function()
     return reply({ resolved = prompt:find("S2 finishes", 1, true) and { "i1" } or nil })
   end
   local _, detail = h.journal()
-  eq(detail, "3 written, 0 failed, 0 open, 1 closed - ~/Documents/maki-journal")
+  eq(detail, "3 written, 0 failed, 0 open, 1 closed - ~/Documents/ekphos/autojournal")
   has(h.prompts[1], "S1 opens")
   has(h.prompts[2], "S2 finishes")
   has(h.prompts[3], "S1 continues")
@@ -454,7 +456,7 @@ test("a failed day file write leaves the session pending", function()
   eq(h.journal(), "failed")
   h.fail_write = {}
   local _, detail = h.journal()
-  eq(detail, "1 written, 0 failed, 1 open, 0 closed - ~/Documents/maki-journal")
+  eq(detail, "1 written, 0 failed, 1 open, 0 closed - ~/Documents/ekphos/autojournal")
 end)
 
 test("activity during a run is picked up by the next one", function()
@@ -551,12 +553,12 @@ end)
 
 test("/journal status reports without changing anything", function()
   local h = setup()
-  local where = " - ~/Documents/maki-journal"
+  local where = " - ~/Documents/ekphos/autojournal"
   local status, detail = h.journal("status")
   eq(status, "done")
   eq(detail, "1 session to journal (ynab), 0 incomplete, 0 open decisions" .. where)
   eq(#h.prompts, 0)
-  eq(h.dirs["/home/Documents/maki-journal"], nil)
+  eq(h.dirs["/home/Documents/ekphos/autojournal"], nil)
 
   h.journal()
   status, detail = h.journal("status")
@@ -583,6 +585,36 @@ test("an unknown argument shows the usage and starts no run", function()
   has(h.notices[1], "usage")
   eq(#h.chat, 0)
   eq(#h.prompts, 0)
+end)
+
+test("the journal folder follows notes_root and folder", function()
+  local h = setup({ notes_root = "/notes/", folder = "log" })
+  local _, detail = h.journal()
+  has(detail, " - /notes/log")
+  assert(h.files["/notes/log/2025-01-31.md"])
+end)
+
+test("notes_root can come from the ekphos config", function()
+  local h = setup({ notes_root = "ekphos" })
+  local config = "/home/.config/ekphos/config.toml"
+  local status, detail = h.journal()
+  eq(status, "failed")
+  has(detail, "cannot read ~/.config/ekphos/config.toml")
+  h.files[config] = '[editor]\nnotes_dir = "/wrong"\n'
+  status, detail = h.journal()
+  eq(status, "failed")
+  has(detail, "no notes_dir")
+  eq(#h.prompts, 0)
+  h.files[config] = '[general]\n# notes_dir = "/old"\nnotes_dir = "~/My Notes" # mine\n\n[editor]\nmode = "vim"\n'
+  eq(h.journal(), "done")
+  assert(h.files["/home/My Notes/autojournal/2025-01-31.md"])
+end)
+
+test("an unusable journal folder is refused", function()
+  mock.new().load()
+  for _, opts in ipairs({ { "notes", "a" }, { "", "a" }, { "/n", "" }, { "/n", ".." }, { "/n", "/" } }) do
+    eq(location.journal({ notes_root = opts[1], folder = opts[2] }), nil)
+  end
 end)
 
 test("a damaged item store is never overwritten", function()

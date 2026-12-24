@@ -1,5 +1,6 @@
 local digest = require("autojournal.digest")
 local items = require("autojournal.items")
+local location = require("autojournal.location")
 local render = require("autojournal.render")
 local summarize = require("autojournal.summarize")
 local tracker = require("autojournal.tracker")
@@ -14,12 +15,6 @@ local function read_existing(file)
     return nil
   end
   return maki.fs.read(file)
-end
-
-local function expand(dir)
-  return (dir:gsub("^~", function()
-    return maki.uv.os_homedir()
-  end))
 end
 
 local function ensure_dir(dir)
@@ -370,7 +365,11 @@ end
 
 -- One line on what the next run would do. Reads only, and calls no model.
 function M.status(opts)
-  local run = setmetatable({ dir = expand(opts.dir) }, Run)
+  local shown_dir, dir_err = location.journal(opts)
+  if not shown_dir then
+    error(dir_err, 0)
+  end
+  local run = setmetatable({ dir = location.expand(shown_dir) }, Run)
   local store = run:load_store()
   local open_md, err = read_existing(run:file("OPEN.md"))
   if err then
@@ -404,16 +403,20 @@ function M.status(opts)
   if ticked > 0 then
     text = text .. ", " .. ticked .. " ticked to close"
   end
-  return text .. " - " .. opts.dir
+  return text .. " - " .. shown_dir
 end
 
 -- Runs one journal pass. `report` gets a line of progress text.
 -- Returns whether everything succeeded and a one-line result.
 function M.start(opts, owner, report)
+  local shown_dir, dir_err = location.journal(opts)
+  if not shown_dir then
+    return false, dir_err
+  end
   local run = setmetatable({
     owner = owner,
-    dir = expand(opts.dir),
-    shown_dir = opts.dir,
+    dir = location.expand(shown_dir),
+    shown_dir = shown_dir,
     model = opts.model,
     max_chars = opts.max_digest_chars,
     written = 0,

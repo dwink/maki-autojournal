@@ -22,7 +22,8 @@ From a local checkout, run `just link`, then `/reload`. `just unlink` undoes it.
 maki.setup({
   plugins = {
     ["maki-autojournal"] = {
-      dir = "~/Documents/maki-journal",
+      notes_root = "~/Documents/ekphos",
+      folder = "autojournal",
       model = "compaction",
       max_digest_chars = 60000,
     },
@@ -32,9 +33,12 @@ maki.setup({
 
 | Option | Default | Meaning |
 |---|---|---|
-| `dir` | `~/Documents/maki-journal` | Folder for the day files and `OPEN.md` |
+| `notes_root` | `~/Documents/ekphos` | Your notes folder. `"ekphos"` uses `notes_dir` from `~/.config/ekphos/config.toml` |
+| `folder` | `autojournal` | Folder in `notes_root` that holds the journal |
 | `model` | `compaction` | `compaction` uses your compaction model (press `$` on a row in `/model` to pick it), or the focused session's model when none is set. `session` uses the focused session's model. Anything else is a model spec |
 | `max_digest_chars` | `60000` | Most transcript bytes sent per day and session. Assistant text is trimmed first |
+
+Changing the folder does not move an existing journal. Move the old folder yourself, including `.autojournal/`, before the next `/journal`.
 
 ## Output
 

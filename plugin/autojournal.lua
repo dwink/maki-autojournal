@@ -2,7 +2,8 @@ local run = require("autojournal.run")
 local tracker = require("autojournal.tracker")
 
 local opts = maki.api.register_options({
-  dir = { default = "~/Documents/maki-journal", desc = "Folder that holds the day files and OPEN.md." },
+  notes_root = { default = "~/Documents/ekphos", desc = 'Notes folder, or "ekphos" for notes_dir from the ekphos config.' },
+  folder = { default = "autojournal", desc = "Folder in notes_root that holds the journal." },
   model = { default = "compaction", desc = 'Model that writes entries: "compaction", "session" or a model spec.' },
   max_digest_chars = { default = 60000, min = 4000, desc = "Most transcript bytes sent to the model per session and day." },
 })
