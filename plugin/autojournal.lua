@@ -49,6 +49,9 @@ maki.api.register_command({
           show("running", text)
         end)
         show(success and "done" or "failed", "Journal", result)
+        if not run.is_live(owner) then
+          maki.notify(result, success and "info" or "warn", { title = "journal" })
+        end
       end)
       running = false
       if not ok then

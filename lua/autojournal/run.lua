@@ -33,6 +33,20 @@ local function project_of(cwd)
   return name and name ~= "" and name or "unknown"
 end
 
+-- Whether the chat that started the run still exists. Summary tasks end with it.
+function M.is_live(owner)
+  local live = maki.session.live()
+  if not live then
+    return true
+  end
+  for _, s in ipairs(live) do
+    if s.id == owner then
+      return true
+    end
+  end
+  return false
+end
+
 local Run = {}
 Run.__index = Run
 
@@ -125,6 +139,10 @@ function Run:write_day(meta, text)
     closed_items = items.closed_for_session(self.store, meta.session),
   })
   if not result then
+    if err:match("^session not live") or not M.is_live(self.owner) then
+      self.stopped = true
+      error("the chat that ran /journal was closed; run it again for the remaining days", 0)
+    end
     self.stopped = stop
     error(err, 0)
   end

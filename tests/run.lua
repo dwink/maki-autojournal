@@ -426,6 +426,37 @@ test("stopping the summary task ends the run", function()
   eq(#h.prompts, 1)
 end)
 
+test("closing the chat stops the run and leaves the rest pending", function()
+  local h = setup()
+  h.sessions.S1.messages = {
+    msg("user", at(29, 9), "Day one"),
+    msg("user", at(30, 9), "Day two"),
+    msg("user", at(31, 9), "Day three"),
+  }
+  h.reply = function(prompt)
+    if prompt:find("Day two", 1, true) then
+      h.owner_closed = true
+      return nil, "session closed"
+    end
+    return reply()
+  end
+  local status, detail = h.journal()
+  eq(status, "failed")
+  has(detail, "1 written, 1 failed")
+  has(detail, "run it again")
+  eq(#h.notices, 1)
+  eq(h.notices[1], detail)
+  eq(#h.prompts, 2)
+  h.owner_closed = false
+  h.reply = function()
+    return reply()
+  end
+  status, detail = h.journal()
+  eq(status, "done")
+  has(detail, "2 written, 0 failed")
+  eq(#h.notices, 1)
+end)
+
 test("dropped turns are not activity", function()
   local h = setup()
   h.journal()

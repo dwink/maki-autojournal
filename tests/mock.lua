@@ -345,6 +345,9 @@ function M.new()
     current = function()
       return "FOCUSED"
     end,
+    live = function()
+      return h.owner_closed and {} or { { id = "FOCUSED" } }
+    end,
     read = function(opts)
       return find(opts, function(s)
         return { id = opts.session, cwd = s.cwd, title = s.title }
@@ -376,6 +379,9 @@ function M.new()
   }
   maki.agent = {
     session = function(opts)
+      if h.owner_closed then
+        return nil, "session not live: " .. opts.session
+      end
       h.opened[#h.opened + 1] = opts
       local nth = 0
       return {
