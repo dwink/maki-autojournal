@@ -317,6 +317,7 @@ function Run:summary()
   if self.missing > 0 then
     text = text .. string.format(", %d deleted sessions skipped", self.missing)
   end
+  text = text .. " - " .. self.shown_dir
   if self.first_error then
     text = text .. " (" .. digest.one_line(self.first_error) .. ")"
   end
@@ -329,6 +330,7 @@ function M.start(opts, owner, report)
   local run = setmetatable({
     owner = owner,
     dir = expand(opts.dir),
+    shown_dir = opts.dir,
     model = opts.model,
     max_chars = opts.max_digest_chars,
     written = 0,
