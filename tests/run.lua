@@ -274,6 +274,25 @@ test("the model can resolve an item from another session", function()
   has(h.files[DIR .. ".autojournal/items.json"], '"closed_by":"model"')
 end)
 
+test("days are journaled in date order across sessions", function()
+  local h = setup()
+  h.sessions.S1.messages = { msg("user", at(29, 9), "S1 opens"), msg("user", at(31, 9), "S1 continues") }
+  h.sessions.S2 = { cwd = "/p/ynab", title = "Tests", messages = { msg("user", at(30, 9), "S2 finishes") } }
+  h.now = h.now + 1000
+  h.fire("TurnStart", { session_id = "S2" })
+  h.reply = function(prompt)
+    if prompt:find("S1 opens", 1, true) then
+      return reply({ open = { { kind = "incomplete", text = "Write the retry test" } } })
+    end
+    return reply({ resolved = prompt:find("S2 finishes", 1, true) and { "i1" } or nil })
+  end
+  local _, detail = h.journal()
+  eq(detail, "3 written, 0 failed, 0 open, 1 closed")
+  has(h.prompts[1], "S1 opens")
+  has(h.prompts[2], "S2 finishes")
+  has(h.prompts[3], "S1 continues")
+end)
+
 test("invalid output is retried once with the reason", function()
   local h = setup()
   h.reply = function(_, nth)

@@ -162,7 +162,8 @@ function Run:write_day(meta, text)
   self.written = self.written + 1
 end
 
-function Run:session(entry, report)
+-- Queues one job per unjournaled day of a session.
+function Run:load_session(entry, jobs)
   local windows, err = maki.session.windows({ session = entry.id })
   local transcripts = {}
   for i, window in ipairs(windows or {}) do
@@ -184,27 +185,49 @@ function Run:session(entry, report)
   local snap = maki.session.read({ session = entry.id }) or {}
   local title = digest.one_line(snap.title or entry.title or "")
   title = title:gsub("<!%-%-", ""):gsub("%-%->", "")
-  local meta = {
-    session = entry.id,
-    project = project_of(snap.cwd or entry.cwd),
-    title = title ~= "" and title or "Untitled session",
-  }
+  title = title ~= "" and title or "Untitled session"
+  local project = project_of(snap.cwd or entry.cwd)
 
   local messages = digest.merge(transcripts)
   local names = digest.index(messages)
+  local last_job
   for _, day in ipairs(digest.days(messages, entry.message_ms)) do
     local text = digest.render(day.messages, names, self.max_chars)
     if text then
-      report(meta.project .. ": " .. meta.title .. " (" .. day.date .. ")")
-      tracker.beat()
-      meta.date = day.date
-      self:write_day(meta, text)
+      last_job = {
+        entry = entry,
+        meta = { session = entry.id, project = project, title = title, date = day.date },
+        text = text,
+        last_ms = day.messages[#day.messages].created_at,
+      }
+      jobs[#jobs + 1] = last_job
     end
   end
 
   local last = messages[#messages]
   local seen = math.max(entry.message_ms, last and last.created_at or 0)
-  assert(tracker.advance(entry.id, entry.touched_ms, seen))
+  if last_job then
+    last_job.seen_ms = seen
+  else
+    assert(tracker.advance(entry.id, entry.touched_ms, seen))
+  end
+end
+
+function Run:day(job)
+  self:write_day(job.meta, job.text)
+  if job.seen_ms then
+    assert(tracker.advance(job.entry.id, job.entry.touched_ms, job.seen_ms))
+  end
+end
+
+function Run:try(entry, fn, ...)
+  local ok, err = pcall(fn, self, ...)
+  if not ok then
+    entry.failed = true
+    self.failed = self.failed + 1
+    self.first_error = self.first_error or tostring(err)
+    maki.log.error("autojournal: session " .. entry.id .. ": " .. tostring(err))
+  end
 end
 
 function Run:all(report)
@@ -212,19 +235,31 @@ function Run:all(report)
   self.store = self:load_store()
   self:import_ticks()
 
-  local pending = tracker.pending()
-  if #pending > 0 then
+  local jobs = {}
+  for _, entry in ipairs(tracker.pending()) do
+    tracker.beat()
+    self:try(entry, self.load_session, entry, jobs)
+  end
+  if #jobs > 0 then
     self.spec = summarize.model_spec(self.model)
     self:load_tags()
   end
-  for i, entry in ipairs(pending) do
-    local ok, err = pcall(self.session, self, entry, function(what)
-      report(i .. "/" .. #pending .. " " .. what)
-    end)
-    if not ok then
-      self.failed = self.failed + 1
-      self.first_error = self.first_error or tostring(err)
-      maki.log.error("autojournal: session " .. entry.id .. ": " .. tostring(err))
+  -- Across sessions, so work that finishes an item is read after the work that opened it.
+  table.sort(jobs, function(a, b)
+    if a.meta.date ~= b.meta.date then
+      return a.meta.date < b.meta.date
+    end
+    if a.last_ms ~= b.last_ms then
+      return a.last_ms < b.last_ms
+    end
+    return a.entry.id < b.entry.id
+  end)
+  for i, job in ipairs(jobs) do
+    if not job.entry.failed then
+      local meta = job.meta
+      report(i .. "/" .. #jobs .. " " .. meta.project .. ": " .. meta.title .. " (" .. meta.date .. ")")
+      tracker.beat()
+      self:try(job.entry, self.day, job)
     end
     if self.stopped then
       break
