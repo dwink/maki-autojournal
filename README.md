@@ -9,7 +9,7 @@ The hooks never call a model. Nothing is written to the journal until you run `/
 Requires Maki 0.8.2 or newer. From Git, in `~/.config/maki/init.lua`:
 
 ```lua
-maki.pack.add({ "https://github.com/OWNER/maki-autojournal" })
+maki.pack.add({ "https://github.com/dwink/maki-autojournal" })
 ```
 
 From a local checkout, run `just link`, then `/reload`. `just unlink` undoes it.
