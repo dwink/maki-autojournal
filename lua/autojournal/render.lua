@@ -183,7 +183,8 @@ function M.open_md(store)
       local lines = {}
       for _, item in ipairs(by_project[project]) do
         if item.kind == section[1] then
-          lines[#lines + 1] = "- [ ] "
+          -- ekphos lists a checkbox as a task only with this tag on the line.
+          lines[#lines + 1] = "- [ ] #task "
             .. item.text
             .. " (since "
             .. item.opened

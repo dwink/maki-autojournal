@@ -41,7 +41,7 @@ maki.setup({
 | File | Content | Your edits |
 |---|---|---|
 | `2025-01-31.md` | One block per session active that day | Text outside the `aj:begin` / `aj:end` markers is kept. `date` and `tags` in the frontmatter are regenerated |
-| `OPEN.md` | Everything still open, by project | Tick a box to close the item on the next run. Other edits are lost |
+| `OPEN.md` | Everything still open, by project. Each line is a `- [ ] #task` checkbox, which ekphos indexes as a task | Tick a box to close the item on the next run. Other edits are lost |
 | `.autojournal/items.json` | Source of truth for open items | Do not edit |
 
 "Left open" in a day file lists what was still open at the end of that day. An item closed the same day, by a tick or by the model, is removed from it on the next `/journal`. An item closed on a later day stays. `OPEN.md` has the current status.

@@ -233,7 +233,7 @@ test("/journal writes the day file, OPEN.md and the store", function()
   has(day, "## ynab: Fix token refresh")
   has(day, "**Left open**\n\n- Write the retry test")
   local open = h.files[DIR .. "OPEN.md"]
-  has(open, "## ynab\n\n### Incomplete work\n\n- [ ] Write the retry test (since 2025-01-31, Fix token refresh) <!-- aj:item i1 -->")
+  has(open, "## ynab\n\n### Incomplete work\n\n- [ ] #task Write the retry test (since 2025-01-31, Fix token refresh) <!-- aj:item i1 -->")
   eq(h.opened[1].model_spec, "p/compact")
   eq(h.opened[1].session, "FOCUSED")
   eq(h.opened[1].thinking, "off")
@@ -279,7 +279,7 @@ test("a tick clears the item from today's day file without a model call", functi
   local day, open = DIR .. "2025-01-31.md", DIR .. "OPEN.md"
   local before = h.files[day] .. "\nmy note\n"
   h.files[day] = before
-  h.files[open] = h.files[open]:gsub("%[ %] Write", "[x] Write")
+  h.files[open] = h.files[open]:gsub("%[ %] #task Write", "[x] #task Write")
   eq(h.journal(), "done")
   eq(h.files[day], (before:gsub("%- Write the retry test\n", "")))
   h.files[open] = h.files[open]:gsub("%[ %]", "[x]")
