@@ -55,6 +55,7 @@ Digests hold your messages, the agent's replies, shell commands and edited file 
 - Sessions with no activity since the install are not included. Resuming one brings in all its days.
 - Messages saved by Maki versions that did not record a timestamp are skipped.
 - A session deleted before `/journal` runs is reported once and skipped.
+- Turns undone by a rewind are left out. A day journaled before the rewind keeps them until it is summarised again.
 - ACP sessions fire no turn events, so they are not tracked.
 - Projects are named after the last part of their path, so two folders with the same name share one list.
 

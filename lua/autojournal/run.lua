@@ -166,13 +166,20 @@ end
 function Run:load_session(entry, jobs)
   local windows, err = maki.session.windows({ session = entry.id })
   local transcripts = {}
-  for i, window in ipairs(windows or {}) do
-    transcripts[i], err = maki.session.messages({ session = entry.id, window = window.id })
-    if not transcripts[i] then
-      break
+  local complete = windows ~= nil
+  for _, window in ipairs(windows or {}) do
+    -- A rewind archive holds turns the user undid; the kept ones are in the other windows.
+    if window.kind ~= "rewind" then
+      local messages
+      messages, err = maki.session.messages({ session = entry.id, window = window.id })
+      if not messages then
+        complete = false
+        break
+      end
+      transcripts[#transcripts + 1] = messages
     end
   end
-  if not windows or #transcripts < #windows then
+  if not complete then
     if tostring(err):match("^not found") then
       self.missing = self.missing + 1
       maki.log.warn("autojournal: session " .. entry.id .. " was deleted before it was summarised")

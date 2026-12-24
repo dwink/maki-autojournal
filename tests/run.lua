@@ -293,6 +293,19 @@ test("days are journaled in date order across sessions", function()
   has(h.prompts[3], "S1 continues")
 end)
 
+test("turns undone by a rewind are not journaled", function()
+  local h = setup()
+  local first = h.sessions.S1.messages[1]
+  h.sessions.S1.archives = {
+    { msg("user", at(31, 8), "Before compaction") },
+    { kind = "rewind", first, msg("user", at(31, 11, 5), "Undone turn") },
+  }
+  eq(h.journal(), "done")
+  has(h.prompts[1], "Before compaction")
+  has(h.prompts[1], "Fix auth")
+  lacks(h.prompts[1], "Undone turn")
+end)
+
 test("invalid output is retried once with the reason", function()
   local h = setup()
   h.reply = function(_, nth)

@@ -354,7 +354,7 @@ function M.new()
       return find(opts, function(s)
         local out = { { id = "current", kind = "current" } }
         for i = #(s.archives or {}), 1, -1 do
-          out[#out + 1] = { id = tostring(i), kind = "compaction" }
+          out[#out + 1] = { id = tostring(i), kind = s.archives[i].kind or "compaction" }
         end
         return out
       end)
