@@ -267,6 +267,49 @@ test("new activity reruns the day without duplicate items, keeping ticks and not
   eq(count(h.files[DIR .. ".autojournal/items.json"], '"id"'), 1)
 end)
 
+test("a tick clears the item from today's day file without a model call", function()
+  local h = setup()
+  h.reply = function()
+    return reply({
+      done = { "Fixed auth" },
+      open = { { kind = "incomplete", text = "Write the retry test" }, { kind = "decision", text = "Pick a cache" } },
+    })
+  end
+  h.journal()
+  local day, open = DIR .. "2025-01-31.md", DIR .. "OPEN.md"
+  local before = h.files[day] .. "\nmy note\n"
+  h.files[day] = before
+  h.files[open] = h.files[open]:gsub("%[ %] Write", "[x] Write")
+  eq(h.journal(), "done")
+  eq(h.files[day], (before:gsub("%- Write the retry test\n", "")))
+  h.files[open] = h.files[open]:gsub("%[ %]", "[x]")
+  h.journal()
+  lacks(h.files[day], "Left open")
+  has(h.files[day], "- Fixed auth\n<!-- aj:end S1 -->\n\nmy note")
+  eq(#h.prompts, 1)
+end)
+
+test("an item ticked on a later day stays in the older day file", function()
+  local h = setup()
+  h.journal()
+  local day, open = DIR .. "2025-01-31.md", DIR .. "OPEN.md"
+  local before = h.files[day]
+  h.files[open] = h.files[open]:gsub("%[ %]", "[x]")
+  h.now = h.now + 24 * 60 * 60 * 1000
+  h.journal()
+  eq(h.files[day], before)
+  has(h.files[open], "Nothing open.")
+end)
+
+test("updating the open list keeps CRLF and leaves a broken block alone", function()
+  local text = "x\n<!-- aj:begin A -->\nsum\n\n**Left open**\n\n- a\n- b\n<!-- aj:end A -->\n"
+  local want = text:gsub("%- a\n", "")
+  eq(render.set_left_open(text, "A", { "b" }), want)
+  eq(render.set_left_open((text:gsub("\n", "\r\n")), "A", { "b" }), (want:gsub("\n", "\r\n")))
+  local broken = text:gsub("<!%-%- aj:end A %-%->", "")
+  eq(render.set_left_open(broken, "A", {}), broken)
+end)
+
 test("the model can resolve an item from another session", function()
   local h = setup()
   h.journal()
@@ -281,6 +324,7 @@ test("the model can resolve an item from another session", function()
   local _, detail = h.journal()
   eq(detail, "1 written, 0 failed, 0 open, 1 closed - ~/Documents/maki-journal")
   has(h.files[DIR .. ".autojournal/items.json"], '"closed_by":"model"')
+  lacks(h.files[DIR .. "2025-01-31.md"], "Left open")
 end)
 
 test("days are journaled in date order across sessions", function()

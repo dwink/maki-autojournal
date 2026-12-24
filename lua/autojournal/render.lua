@@ -132,6 +132,26 @@ function M.upsert(existing, date, sid, block)
   return crlf and (text:gsub("\n", "\r\n")) or text
 end
 
+-- Rewrites the "Left open" list of one session's block and nothing else.
+-- Text without a complete block for the session is returned as it is.
+function M.set_left_open(text, sid, list)
+  local crlf = text:match("^[^\n]*\r\n") ~= nil
+  local body = crlf and text:gsub("\r\n", "\n") or text
+  local _, begin_to = body:find(begin_marker(sid), 1, true)
+  local stop = begin_to and body:find("\n" .. end_marker(sid), begin_to, true)
+  local next_begin = begin_to and body:find("<!-- aj:begin ", begin_to, true)
+  if not stop or (next_begin and next_begin < stop) then
+    return text
+  end
+  local section = body:find("\n\n**Left open**\n", begin_to, true)
+  local keep = section and section < stop and section or stop
+  local lines = {}
+  bullets(lines, "Left open", list)
+  local new = #lines > 0 and "\n" .. table.concat(lines, "\n") or ""
+  local out = body:sub(1, keep - 1) .. new .. body:sub(stop)
+  return crlf and (out:gsub("\n", "\r\n")) or out
+end
+
 function M.open_md(store)
   local projects, by_project, count = {}, {}, 0
   for _, item in ipairs(store.items) do

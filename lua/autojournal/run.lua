@@ -103,6 +103,46 @@ function Run:write_open()
   self.open = count
 end
 
+function Run:left_open(session, date)
+  local out = {}
+  for i, item in ipairs(items.snapshot(self.store, session, date)) do
+    out[i] = item.text
+  end
+  return out
+end
+
+-- Takes items closed on a day out of the blocks already written for that day.
+-- Today is always checked, so a tick is applied even if an earlier run failed here.
+function Run:refresh_days()
+  self.closed_on[digest.date_of(tracker.now_ms())] = true
+  local days = {}
+  for _, item in ipairs(self.store.items) do
+    if item.closed and self.closed_on[item.closed] then
+      days[item.closed] = days[item.closed] or {}
+      days[item.closed][item.session] = true
+    end
+  end
+  for date, sessions in pairs(days) do
+    local file = self:file(date .. ".md")
+    local old, err = read_existing(file)
+    if err then
+      error("cannot read " .. date .. ".md: " .. err, 0)
+    end
+    if old then
+      local text = old
+      for session in pairs(sessions) do
+        text = render.set_left_open(text, session, self:left_open(session, date))
+      end
+      if text ~= old then
+        local ok, write_err = maki.fs.atomic_write(file, text)
+        if not ok then
+          error("cannot write " .. date .. ".md: " .. tostring(write_err), 0)
+        end
+      end
+    end
+  end
+end
+
 function Run:load_tags()
   local names = {}
   for _, e in ipairs(maki.fs.dir(self.dir) or {}) do
@@ -157,11 +197,10 @@ function Run:write_day(meta, text)
   local closed = items.apply(store, meta, result)
   self:save_store(store)
   self.closed = self.closed + closed
-
-  local left_open = {}
-  for i, item in ipairs(items.snapshot(store, meta.session, meta.date)) do
-    left_open[i] = item.text
+  if closed > 0 then
+    self.closed_on[meta.date] = true
   end
+
   local block = render.block({
     session = meta.session,
     project = meta.project,
@@ -170,7 +209,7 @@ function Run:write_day(meta, text)
     summary = result.summary,
     done = result.done,
     decisions = result.decisions,
-    left_open = left_open,
+    left_open = self:left_open(meta.session, meta.date),
   })
   local ok, write_err = maki.fs.atomic_write(file, render.upsert(existing, meta.date, meta.session, block))
   if not ok then
@@ -304,6 +343,7 @@ function Run:all(report)
     end
   end
   self:write_open()
+  self:refresh_days()
 end
 
 function Run:summary()
@@ -379,6 +419,7 @@ function M.start(opts, owner, report)
     written = 0,
     failed = 0,
     closed = 0,
+    closed_on = {},
     open = 0,
     missing = 0,
   }, Run)

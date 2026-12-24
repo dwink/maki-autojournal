@@ -44,7 +44,9 @@ maki.setup({
 | `OPEN.md` | Everything still open, by project | Tick a box to close the item on the next run. Other edits are lost |
 | `.autojournal/items.json` | Source of truth for open items | Do not edit |
 
-"Left open" in a day file is a snapshot of that day. `OPEN.md` has the current status.
+"Left open" in a day file lists what was still open at the end of that day. An item closed the same day, by a tick or by the model, is removed from it on the next `/journal`. An item closed on a later day stays. `OPEN.md` has the current status.
+
+The model only sees the chat, so it cannot tell when you finish something elsewhere. Tick those items yourself.
 
 Activity and cursor records live in `autojournal/` in Maki's state directory.
 
