@@ -4,7 +4,7 @@ local tracker = require("autojournal.tracker")
 local opts = maki.api.register_options({
   dir = { default = "~/Documents/maki-journal", desc = "Folder that holds the day files and OPEN.md." },
   model = { default = "compaction", desc = 'Model that writes entries: "compaction", "session" or a model spec.' },
-  max_digest_chars = { default = 60000, min = 4000, desc = "Most transcript bytes sent to the model per day." },
+  max_digest_chars = { default = 60000, min = 4000, desc = "Most transcript bytes sent to the model per session and day." },
 })
 
 local running = false
