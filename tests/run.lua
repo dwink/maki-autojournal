@@ -306,6 +306,36 @@ test("turns undone by a rewind are not journaled", function()
   lacks(h.prompts[1], "Undone turn")
 end)
 
+test("a failed day does not redo the days before it", function()
+  local h = setup()
+  h.sessions.S1.messages = {
+    msg("user", at(29, 9), "Day one"),
+    msg("user", at(30, 9), "Day two"),
+    msg("user", at(31, 9), "Day three"),
+  }
+  local bad
+  h.reply = function(prompt, nth)
+    if nth == 1 then
+      bad = prompt:find("Day two", 1, true)
+    end
+    return bad and "nope" or reply()
+  end
+  local status, detail = h.journal()
+  eq(status, "failed")
+  has(detail, "1 written, 1 failed")
+  local before = #h.prompts
+  h.reply = function()
+    return reply()
+  end
+  status, detail = h.journal()
+  eq(status, "done")
+  has(detail, "2 written, 0 failed")
+  has(h.prompts[before + 1], "Day two")
+  has(h.prompts[before + 2], "Day three")
+  h.journal()
+  eq(#h.prompts, before + 2)
+end)
+
 test("invalid output is retried once with the reason", function()
   local h = setup()
   h.reply = function(_, nth)

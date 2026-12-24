@@ -222,8 +222,12 @@ end
 
 function Run:day(job)
   self:write_day(job.meta, job.text)
+  local entry = job.entry
   if job.seen_ms then
-    assert(tracker.advance(job.entry.id, job.entry.touched_ms, job.seen_ms))
+    assert(tracker.advance(entry.id, entry.touched_ms, job.seen_ms))
+  else
+    -- The old touched_ms keeps the session pending for its remaining days.
+    assert(tracker.advance(entry.id, entry.cursor_ms, job.last_ms))
   end
 end
 

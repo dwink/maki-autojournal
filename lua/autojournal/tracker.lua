@@ -56,6 +56,7 @@ function M.pending()
         out[#out + 1] = {
           id = sid,
           touched_ms = activity.touched_ms,
+          cursor_ms = cursor.touched_ms or 0,
           message_ms = cursor.message_ms or 0,
           cwd = activity.cwd,
           title = activity.title,
