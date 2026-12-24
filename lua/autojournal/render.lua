@@ -103,8 +103,14 @@ local function replace_block(body, sid, block)
 end
 
 -- Replaces or appends one session's block and refreshes `date` and `tags`.
+-- A file whose first line ends in CRLF is written back with CRLF throughout.
 function M.upsert(existing, date, sid, block)
-  local front, body = split_frontmatter(existing or "")
+  existing = existing or ""
+  local crlf = existing:match("^[^\n]*\r\n") ~= nil
+  if crlf then
+    existing = existing:gsub("\r\n", "\n")
+  end
+  local front, body = split_frontmatter(existing)
   body = replace_block(body, sid, block)
 
   local lines = { "---", "date: " .. date, "tags: [" .. table.concat(M.tags(body), ", ") .. "]" }
@@ -122,7 +128,8 @@ function M.upsert(existing, date, sid, block)
     end
   end
   lines[#lines + 1] = "---"
-  return table.concat(lines, "\n") .. "\n" .. body
+  local text = table.concat(lines, "\n") .. "\n" .. body
+  return crlf and (text:gsub("\n", "\r\n")) or text
 end
 
 function M.open_md(store)

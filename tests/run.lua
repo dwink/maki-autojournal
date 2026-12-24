@@ -196,6 +196,15 @@ test("a block that lost its end marker does not swallow later text", function()
   has(out, "aj:end B")
 end)
 
+test("a CRLF day file keeps one frontmatter block and its line endings", function()
+  local block = "<!-- aj:begin A -->\nTags: #x\n<!-- aj:end A -->"
+  local lf = render.upsert("---\nmood: fine\n---\nnote\n", "2025-01-31", "A", block)
+  local crlf = render.upsert("---\r\nmood: fine\r\n---\r\nnote\r\n", "2025-01-31", "A", block)
+  eq(crlf, (lf:gsub("\n", "\r\n")))
+  eq(count(crlf, "---\r\n"), 2)
+  eq(render.upsert(crlf, "2025-01-31", "A", block), crlf)
+end)
+
 test("tags are kebab-case, at most five, plus the project", function()
   local tags = summarize.tags({ "Auth Flow", "auth-flow", "2025", "b", "c", "d", "e", "f" }, "My App")
   eq(table.concat(tags, " "), "project/my-app auth-flow b c d e")
