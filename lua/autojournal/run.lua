@@ -194,6 +194,15 @@ function Run:load_session(entry, jobs)
         complete = false
         break
       end
+      local subagents, sub_err = maki.session.subagents({ session = entry.id, window = window.id })
+      if not subagents then
+        maki.log.warn("autojournal: subagents of session " .. entry.id .. ": " .. tostring(sub_err))
+      end
+      for _, sub in ipairs(subagents or {}) do
+        for _, msg in ipairs(digest.subagent_edits(sub.messages)) do
+          messages[#messages + 1] = msg
+        end
+      end
       transcripts[#transcripts + 1] = messages
     end
   end

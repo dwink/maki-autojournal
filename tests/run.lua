@@ -315,6 +315,33 @@ test("turns undone by a rewind are not journaled", function()
   lacks(h.prompts[1], "Undone turn")
 end)
 
+test("files edited by subagents are listed, without their talk or commands", function()
+  local h = setup()
+  h.sessions.S1.archives = { { kind = "rewind", msg("user", at(31, 8), "Undone turn") } }
+  h.sessions.S1.subagents = {
+    current = {
+      {
+        id = "t1",
+        messages = {
+          msg("user", at(31, 11), "Subagent task"),
+          use(at(31, 11), "batch", {
+            tool_calls = {
+              { tool = "edit", parameters = { path = "/sub.rs" } },
+              { tool = "bash", parameters = { command = "cargo check" } },
+            },
+          }),
+        },
+      },
+    },
+    ["1"] = { { id = "t2", messages = { use(at(31, 8), "write", { path = "/undone.rs" }) } } },
+  }
+  eq(h.journal(), "done")
+  has(h.prompts[1], "FILES EDITED:\n/sub.rs")
+  for _, s in ipairs({ "Subagent task", "cargo check", "/undone.rs" }) do
+    lacks(h.prompts[1], s)
+  end
+end)
+
 test("a failed day does not redo the days before it", function()
   local h = setup()
   h.sessions.S1.messages = {

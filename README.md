@@ -48,7 +48,7 @@ Activity and cursor records live in `autojournal/` in Maki's state directory.
 
 ## Privacy
 
-Digests hold your messages, the agent's replies, shell commands and edited file paths. They go to the provider of the chosen model, which may differ from the session's. The prompt forbids copying secrets into the journal, but nothing removes them from the digest. On macOS, `~/Documents` may sync to iCloud.
+Digests hold your messages, the agent's replies, shell commands and edited file paths, including files edited by subagents. They go to the provider of the chosen model, which may differ from the session's. The prompt forbids copying secrets into the journal, but nothing removes them from the digest. On macOS, `~/Documents` may sync to iCloud.
 
 ## Limits
 

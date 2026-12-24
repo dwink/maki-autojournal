@@ -362,6 +362,11 @@ function M.new()
         return out
       end)
     end,
+    subagents = function(opts)
+      return find(opts, function(s)
+        return deepcopy(s.subagents and s.subagents[opts.window] or {})
+      end)
+    end,
     messages = function(opts)
       return find(opts, function(s)
         return deepcopy(opts.window == "current" and s.messages or s.archives[tonumber(opts.window)])

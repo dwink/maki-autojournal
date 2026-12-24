@@ -188,6 +188,28 @@ local function collect_tool(state, name, input)
   end
 end
 
+-- Keeps only the file edits of a subagent. Its talk and commands are noise next
+-- to the main session, which already reports what the subagent did.
+function M.subagent_edits(messages)
+  local out = {}
+  for _, msg in ipairs(messages) do
+    local state = { entries = {}, files = {}, edited = {} }
+    for _, b in ipairs(blocks(msg)) do
+      if b.type == "tool_use" then
+        collect_tool(state, b.name, b.input)
+      end
+    end
+    if #state.files > 0 then
+      local content = {}
+      for i, file in ipairs(state.files) do
+        content[i] = { type = "tool_use", id = "edit:" .. file, name = "write", input = { path = file } }
+      end
+      out[#out + 1] = { role = "assistant", created_at = msg.created_at, content = content }
+    end
+  end
+  return out
+end
+
 local function size(entries)
   local n = 0
   for _, e in ipairs(entries) do
