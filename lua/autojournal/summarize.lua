@@ -16,10 +16,10 @@ The object has exactly these keys:
 - "done": array of strings. Finished work, one short line each.
 - "decisions": array of strings. Choices that were settled, with the reason when one was given.
 - "tags": array of at most 5 strings. Kebab-case topics. Reuse a tag from <known_tags> when one fits. Do not include the project name.
-- "open": array of {"kind", "text"}. Only NEW items still unresolved at the end of the transcript. "kind" is "incomplete" for work that was started or agreed but not finished, or "decision" for a question the user still has to settle. "text" is one self-contained line that makes sense weeks later.
-- "resolved": array of ids from <open_items> that the transcript shows are finished, decided or abandoned.
+- "open": array of {"kind", "text"}. Only NEW items still unresolved at the end of the transcript. "kind" is "incomplete" for work that was started or agreed but not finished, or "decision" for a question the user still has to settle. "text" is one self-contained line that makes sense weeks later. Each item is a single task or question that can be closed on its own: split a list of several into separate items.
+- "resolved": array of ids from <open_items> that the transcript shows are finished, decided or abandoned. Check every open item against the whole transcript. The user saying it is done, or going ahead with one of the choices, is enough. When only part of an item is settled, resolve its id and put each part that remains in "open" as its own item.
 
-Do not put anything in "open" that is already in <open_items> or <closed_items>, even in other words. Do not invent follow-ups nobody mentioned. Use empty arrays when there is nothing to say.]]
+Do not put anything in "open" that is already in <open_items> or <closed_items>, even in other words, except the remaining parts of an item you resolve. Do not invent follow-ups nobody mentioned. Use empty arrays when there is nothing to say.]]
 
 local strings = { type = "array", items = { type = "string" } }
 local SCHEMA = {
