@@ -82,16 +82,22 @@ function M.beat()
   maki.fs.atomic_write(path("lock", "beat"), "")
 end
 
+-- Whether a run holds the lock, here or in another Maki.
+function M.locked()
+  local dir = path("lock")
+  local meta = maki.fs.metadata(maki.fs.joinpath(dir, "beat")) or maki.fs.metadata(dir)
+  return meta ~= nil and (not meta.mtime or M.now_ms() - meta.mtime * 1000 < STALE_LOCK_MS)
+end
+
 function M.lock()
   local dir = path("lock")
   maki.fs.mkdir(path(), { parents = true })
   local ok, err = maki.fs.mkdir(dir)
   if not ok then
-    local meta = maki.fs.metadata(maki.fs.joinpath(dir, "beat")) or maki.fs.metadata(dir)
-    if not meta then
+    if not maki.fs.metadata(dir) then
       return nil, "cannot create lock: " .. tostring(err)
     end
-    if not meta.mtime or M.now_ms() - meta.mtime * 1000 < STALE_LOCK_MS then
+    if M.locked() then
       return nil, "another /journal run is in progress"
     end
     maki.fs.rm(dir, { recursive = true, force = true })

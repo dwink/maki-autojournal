@@ -324,6 +324,49 @@ function Run:summary()
   return text
 end
 
+local function plural(n, word)
+  return n .. " " .. word .. (n == 1 and "" or "s")
+end
+
+-- One line on what the next run would do. Reads only, and calls no model.
+function M.status(opts)
+  local run = setmetatable({ dir = expand(opts.dir) }, Run)
+  local store = run:load_store()
+  local open_md, err = read_existing(run:file("OPEN.md"))
+  if err then
+    error("cannot read OPEN.md: " .. err, 0)
+  end
+  local ticked = items.import_ticks(store, open_md or "", digest.date_of(tracker.now_ms()))
+  local kinds = { incomplete = 0, decision = 0 }
+  for _, item in ipairs(store.items) do
+    if not item.closed then
+      kinds[item.kind] = kinds[item.kind] + 1
+    end
+  end
+
+  local pending = tracker.pending()
+  local projects, seen = {}, {}
+  for _, entry in ipairs(pending) do
+    local project = project_of(entry.cwd)
+    if not seen[project] then
+      seen[project] = true
+      projects[#projects + 1] = project
+    end
+  end
+  table.sort(projects)
+
+  local text = tracker.locked() and "run in progress, " or ""
+  text = text .. plural(#pending, "session") .. " to journal"
+  if #pending > 0 then
+    text = text .. " (" .. table.concat(projects, ", ") .. ")"
+  end
+  text = text .. ", " .. kinds.incomplete .. " incomplete, " .. plural(kinds.decision, "open decision")
+  if ticked > 0 then
+    text = text .. ", " .. ticked .. " ticked to close"
+  end
+  return text .. " - " .. opts.dir
+end
+
 -- Runs one journal pass. `report` gets a line of progress text.
 -- Returns whether everything succeeded and a one-line result.
 function M.start(opts, owner, report)

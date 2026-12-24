@@ -505,6 +505,42 @@ test("a fresh lock blocks a run and a stale one does not", function()
   eq(h.journal(), "done")
 end)
 
+test("/journal status reports without changing anything", function()
+  local h = setup()
+  local where = " - ~/Documents/maki-journal"
+  local status, detail = h.journal("status")
+  eq(status, "done")
+  eq(detail, "1 session to journal (ynab), 0 incomplete, 0 open decisions" .. where)
+  eq(#h.prompts, 0)
+  eq(h.dirs["/home/Documents/maki-journal"], nil)
+
+  h.journal()
+  status, detail = h.journal("status")
+  eq(detail, "0 sessions to journal, 1 incomplete, 0 open decisions" .. where)
+
+  local open, store = DIR .. "OPEN.md", DIR .. ".autojournal/items.json"
+  h.files[open] = h.files[open]:gsub("%[ %]", "[x]")
+  local before = h.files[store]
+  h.maki.fs.mkdir("/state/autojournal/lock")
+  status, detail = h.journal("status")
+  eq(detail, "run in progress, 0 sessions to journal, 0 incomplete, 0 open decisions, 1 ticked to close" .. where)
+  eq(h.files[store], before)
+  assert(h.dirs["/state/autojournal/lock"])
+
+  h.files[store] = "{oops"
+  status, detail = h.journal("status")
+  eq(status, "failed")
+  has(detail, "damaged")
+end)
+
+test("an unknown argument shows the usage and starts no run", function()
+  local h = setup()
+  h.journal("stats")
+  has(h.notices[1], "usage")
+  eq(#h.chat, 0)
+  eq(#h.prompts, 0)
+end)
+
 test("a damaged item store is never overwritten", function()
   local h = setup()
   h.journal()

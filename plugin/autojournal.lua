@@ -27,10 +27,36 @@ maki.api.create_autocmd("SessionEnd", {
   end,
 })
 
+local function status()
+  maki.async.spawn(function()
+    local ok, result = pcall(run.status, opts)
+    if not ok then
+      maki.log.error("autojournal: " .. tostring(result))
+    end
+    maki.ui.chat_item({
+      id = "status-" .. string.format("%d", tracker.now_ms()),
+      session = assert(maki.session.current()),
+      label = "journal",
+      title = "Status",
+      status = ok and "done" or "failed",
+      detail = tostring(result),
+    })
+  end)
+end
+
 maki.api.register_command({
   name = "/journal",
-  description = "Summarise new session activity into the journal",
-  handler = function()
+  description = "Summarise new session activity into the journal, or show its status with `status`",
+  nargs = "*",
+  handler = function(cmd)
+    if #cmd.fargs == 1 and cmd.fargs[1] == "status" then
+      status()
+      return
+    end
+    if #cmd.fargs > 0 then
+      maki.notify("usage: /journal [status]", "warn", { title = "journal" })
+      return
+    end
     if running then
       maki.notify("a run is already in progress", "warn", { title = "journal" })
       return

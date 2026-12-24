@@ -433,9 +433,13 @@ function M.new()
     h.autocmds[event]({ event = event, data = data })
   end
 
-  function h.journal()
-    h.commands["/journal"]()
-    local last = h.chat[#h.chat]
+  function h.journal(args)
+    local fargs = {}
+    for word in (args or ""):gmatch("%S+") do
+      fargs[#fargs + 1] = word
+    end
+    h.commands["/journal"]({ args = args or "", fargs = fargs })
+    local last = h.chat[#h.chat] or {}
     return last.status, last.detail
   end
 

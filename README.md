@@ -4,6 +4,8 @@ A [Maki](https://maki.sh) package that keeps a work journal. Hooks note which se
 
 The hooks never call a model. Nothing is written to the journal until you run `/journal`, which covers every session active since the last run, in all projects, including closed ones.
 
+`/journal status` shows how many sessions are waiting, how many items are open and whether a run is in progress. It calls no model and changes nothing.
+
 ## Install
 
 Requires Maki 0.8.2 or newer. From Git, in `~/.config/maki/init.lua`:
