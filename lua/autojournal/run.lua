@@ -72,28 +72,64 @@ function Run:save_store(store)
   self.store = store
 end
 
+-- Every open list on disk. OPEN.md is the single list older versions wrote.
+function Run:open_lists()
+  local names = { "OPEN.md" }
+  for _, e in ipairs(maki.fs.dir(self:file("open")) or {}) do
+    if e[1]:match("%.md$") then
+      names[#names + 1] = "open/" .. e[1]
+    end
+  end
+  local out = {}
+  for _, name in ipairs(names) do
+    local text, err = read_existing(self:file(name))
+    if err then
+      error("cannot read " .. name .. ": " .. err, 0)
+    end
+    if text and render.is_open_list(text) then
+      out[#out + 1] = { name = name, text = text }
+    end
+  end
+  return out
+end
+
+-- Closes in `store` what is ticked in `lists`. Returns how many.
+local function read_ticks(store, lists)
+  local n, today = 0, digest.date_of(tracker.now_ms())
+  for _, list in ipairs(lists) do
+    n = n + items.import_ticks(store, list.text, today)
+  end
+  return n
+end
+
 function Run:import_ticks()
-  local text, err = read_existing(self:file("OPEN.md"))
-  if err then
-    error("cannot read OPEN.md: " .. err, 0)
-  end
-  if not text then
-    return
-  end
+  local lists = self:open_lists()
   local store = maki.deepcopy(self.store)
-  local n = items.import_ticks(store, text, digest.date_of(tracker.now_ms()))
+  local n = read_ticks(store, lists)
   if n > 0 then
     self:save_store(store)
     self.closed = self.closed + n
   end
+  return lists
 end
 
 function Run:write_open()
-  self:import_ticks()
-  local text, count = render.open_md(self.store)
-  local ok, err = maki.fs.atomic_write(self:file("OPEN.md"), text)
-  if not ok then
-    error("cannot write OPEN.md: " .. tostring(err), 0)
+  local old = self:import_ticks()
+  local files, count = render.open_lists(self.store)
+  ensure_dir(self:file("open"))
+  for name, text in pairs(files) do
+    local ok, err = maki.fs.atomic_write(self:file("open", name), text)
+    if not ok then
+      error("cannot write open/" .. name .. ": " .. tostring(err), 0)
+    end
+  end
+  for _, list in ipairs(old) do
+    if not files[list.name:match("^open/(.+)$")] then
+      local ok, err = maki.fs.rm(self:file(list.name), { force = true })
+      if not ok then
+        error("cannot remove " .. list.name .. ": " .. tostring(err), 0)
+      end
+    end
   end
   self.open = count
 end
@@ -371,11 +407,7 @@ function M.status(opts)
   end
   local run = setmetatable({ dir = location.expand(shown_dir) }, Run)
   local store = run:load_store()
-  local open_md, err = read_existing(run:file("OPEN.md"))
-  if err then
-    error("cannot read OPEN.md: " .. err, 0)
-  end
-  local ticked = items.import_ticks(store, open_md or "", digest.date_of(tracker.now_ms()))
+  local ticked = read_ticks(store, run:open_lists())
   local kinds = { incomplete = 0, decision = 0 }
   for _, item in ipairs(store.items) do
     if not item.closed then
